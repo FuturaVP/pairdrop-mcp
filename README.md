@@ -2,4 +2,37 @@
 
 # pairdrop-for-agents
 
-Created in [T3 Code](https://t3.codes).
+An MCP server that makes an AI agent a [PairDrop](https://pairdrop.net) device, so it can send and receive files and text without a browser. See [docs/design.md](docs/design.md).
+
+## Setup
+
+Needs Node 20 or newer.
+
+```sh
+npm install
+npm run build
+claude mcp add --scope user pairdrop -- node "$PWD/dist/index.js"
+```
+
+For other agents, register `node /path/to/dist/index.js` as a stdio MCP server.
+
+## Use
+
+Ask the agent to send you something, then open PairDrop on your device within 3 minutes and press Accept. To name a device, ask the agent to pair with it.
+
+| Variable | Default |
+|---|---|
+| `PAIRDROP_URL` | `https://pairdrop.net` |
+| `PAIRDROP_NAME` | `Agent (<hostname>)` |
+| `PAIRDROP_RECEIVE` | `off` (`paired` or `all` accept without asking) |
+| `PAIRDROP_DOWNLOAD_DIR` | `./pairdrop-downloads` |
+| `PAIRDROP_MAX_RECEIVE_MB` | `500` |
+
+The agent can send any file the server process can read. A send with no device named goes to whoever opens PairDrop next on your network.
+
+## Tests
+
+```sh
+npm test                                          # unit tests
+PAIRDROP_TEST_URL=http://localhost:3000 npm test  # also against a local PairDrop server
+```

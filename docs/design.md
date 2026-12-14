@@ -1,6 +1,6 @@
 # PairDrop MCP server: design
 
-Status: draft, 2026-12-14. Nothing is implemented yet.
+Status: 2026-12-14. Phases 0, 1 and 3 are implemented; phase 2 is not. Not yet tried against `pairdrop.net` or a phone.
 
 ## Problem
 
@@ -107,6 +107,7 @@ Either side can start. `pair-device-initiate` returns a 6-digit code, and `pair-
 | `send_text` | `text`, optional `device`, `wait_seconds` | Transfer ID and state |
 | `transfer_status` | `transfer_id` | State, progress, error |
 | `cancel_transfer` | `transfer_id` | Final state |
+| `receive` | optional `wait_seconds` | Files saved and texts received since the last call |
 
 `device` is optional. It is an alias or an ID from `list_devices`; without it, see *Waiting for a new device*. If it matches more than one device, return an error listing the matches. Never guess.
 
@@ -135,6 +136,9 @@ In phase 1 the queue is in memory and ends with the agent session.
 |---|---|
 | `PAIRDROP_URL` | `https://pairdrop.net` |
 | `PAIRDROP_NAME` | `Agent (<hostname>)` |
+| `PAIRDROP_RECEIVE` | `off`. `paired` or `all` accept without a prompt |
+| `PAIRDROP_DOWNLOAD_DIR` | `pairdrop-downloads` in the working directory |
+| `PAIRDROP_MAX_RECEIVE_MB` | 500, per request |
 
 State lives in `~/.config/pairdrop-mcp/devices.json`, readable only by its owner (mode 0600). It holds pairing secrets, so it must never be committed or logged. Writes are atomic because several agent sessions may share it.
 
@@ -148,7 +152,7 @@ Each agent machine pairs with each target device separately.
 - **Network:** the sandbox must allow HTTPS and WebSocket to the signaling server, and UDP to devices on the LAN.
 - **Pairing secrets** are readable by the agent, because it shares the sandbox. A leaked secret lets someone else pose as this agent to that device. Remove the pairing to revoke it.
 - **Unpaired devices:** anyone behind the same public IP appears in the list, and names can be imitated. Send by alias only to paired devices. Sending to an unpaired device requires its ID from `list_devices`.
-- **Receiving (phase 3):** off by default, paired devices only, with size limits and sanitised file names. Received content is untrusted data, not instructions to the agent.
+- **Receiving (phase 3):** off by default. `paired` accepts only paired devices; `all` accepts anyone who can see the agent. Size limits and sanitised file names. Received content is untrusted data, not instructions to the agent.
 - **Server trust:** as with the web app, we trust the signaling server to introduce the right devices.
 
 ## Failures
@@ -179,6 +183,8 @@ Each agent machine pairs with each target device separately.
 - A send waits at most 3 minutes for its device.
 - A send with no device named goes to the next device that appears.
 - Sending to unpaired devices is allowed, using the ID from `list_devices`.
+- Receiving from unpaired devices is possible with `PAIRDROP_RECEIVE=all`.
+- Empty files are rejected, because the web app never completes them.
 
 ## Open questions
 
