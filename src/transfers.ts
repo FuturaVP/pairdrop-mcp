@@ -10,7 +10,7 @@ const STALL_MS = 60_000;
 
 export type State = "waiting_for_device" | "waiting_for_accept" | "sending" | "done" | "declined" | "failed" | "expired" | "cancelled";
 
-interface SourceFile {
+export interface SourceFile {
   path: string;
   name: string;
   size: number;
@@ -40,6 +40,8 @@ const MIME: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".zip": "application/zip",
 };
 
+export const mimeOf = (name: string) => MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream";
+
 export function readSources(paths: string[]): SourceFile[] {
   if (!paths.length) throw new Error("No files given");
   return paths.map((p) => {
@@ -48,7 +50,7 @@ export function readSources(paths: string[]): SourceFile[] {
     if (!stat.isFile()) throw new Error(`Not a file: ${full}`);
     // The web app never completes an empty file.
     if (!stat.size) throw new Error(`Cannot send an empty file: ${full}`);
-    return { path: full, name: path.basename(full), size: stat.size, mime: MIME[path.extname(full).toLowerCase()] ?? "application/octet-stream" };
+    return { path: full, name: path.basename(full), size: stat.size, mime: mimeOf(full) };
   });
 }
 
@@ -79,7 +81,7 @@ export class TransferManager {
     return this.get(id);
   }
 
-  async start(payload: Payload, target?: string): Promise<Transfer> {
+  async start(payload: Payload, target?: string, onSettled?: () => void): Promise<Transfer> {
     await this.client.ready();
     const matches = this.matcher(target);
     const transfer: Transfer = {
@@ -92,7 +94,15 @@ export class TransferManager {
     const abort = new AbortController();
     this.transfers.set(transfer.id, transfer);
     this.aborts.set(transfer.id, abort);
-    this.settled.set(transfer.id, this.run(transfer, payload, matches, abort.signal));
+    const settled = this.run(transfer, payload, matches, abort.signal).then(() => {
+      onSettled?.();
+      // Keep the result for an hour, so a long-running service does not grow without end.
+      setTimeout(() => {
+        this.transfers.delete(transfer.id);
+        this.settled.delete(transfer.id);
+      }, 3_600_000).unref();
+    });
+    this.settled.set(transfer.id, settled);
     return transfer;
   }
 

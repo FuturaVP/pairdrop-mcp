@@ -1,6 +1,6 @@
 # PairDrop MCP server: design
 
-Status: 2026-12-14. Phases 0, 1 and 3 are implemented; phase 2 is not. Not yet tried against `pairdrop.net` or a phone.
+Status: 2026-12-14. All four phases are implemented. Phase 1 sent a file through `pairdrop.net` to a real device; the service has not been used that way yet.
 
 ## Problem
 
@@ -33,6 +33,8 @@ agent --MCP (stdio)--> pairdrop-mcp --WebSocket (signaling)--> pairdrop.net <---
                             |                                                      |
                             +---------- WebRTC data channel (files, text) ---------+
 ```
+
+Since phase 2 the peer lives in a background service, one per user. Each agent session runs a thin MCP server that talks to it over a Unix socket (`~/.config/pairdrop-mcp/daemon.sock`, owner only). The diagram's `pairdrop-mcp` is split across those two.
 
 `pairdrop-mcp` is a headless PairDrop peer. The signaling server only introduces devices to each other. On the LAN, files go directly between them.
 
@@ -128,16 +130,18 @@ MCP clients limit how long one tool call may take, so a send blocks for at most 
 
 When the device is not visible, the result says so in plain words, so the agent can ask the user to open PairDrop.
 
-In phase 1 the queue is in memory and ends with the agent session.
+The queue is in the service's memory. It outlives agent sessions, but not a service restart. Finished transfers are kept for an hour. All sessions share one inbox, so `receive` in any session takes what arrived.
 
 ## Configuration and state
+
+Settings belong to the service. Put them in `~/.config/pairdrop-mcp/env` and restart it.
 
 | Setting | Default |
 |---|---|
 | `PAIRDROP_URL` | `https://pairdrop.net` |
 | `PAIRDROP_NAME` | `Agent (<hostname>)` |
 | `PAIRDROP_RECEIVE` | `off`. `paired` or `all` accept without a prompt |
-| `PAIRDROP_DOWNLOAD_DIR` | `pairdrop-downloads` in the working directory |
+| `PAIRDROP_DOWNLOAD_DIR` | `~/pairdrop-downloads` |
 | `PAIRDROP_MAX_RECEIVE_MB` | 500, per request |
 
 State lives in `~/.config/pairdrop-mcp/devices.json`, readable only by its owner (mode 0600). It holds pairing secrets, so it must never be committed or logged. Writes are atomic because several agent sessions may share it.
@@ -146,11 +150,12 @@ Each agent machine pairs with each target device separately.
 
 ## Security
 
-- **File access comes from the agent's sandbox.** The server has no folder allowlist of its own. It can send what its process can read, so it must run inside the same sandbox as the agent.
+- **File access comes from the agent's sandbox.** There is no folder allowlist. The MCP server reads each file and uploads a copy to the service, which never opens a path a client names. So the MCP server must run inside the same sandbox as the agent. The copy is deleted when the transfer ends.
+- **The service is outside the sandbox.** Anything that can open its socket can send its own data, list devices, pair and read the inbox. A sandbox that should not have PairDrop must not expose the socket.
 - **Not automatic with MCP.** Some clients sandbox the agent's shell commands but start MCP servers outside that sandbox. There, `send_files` would let the agent send files its shell cannot read. Setup docs must say how to start the server inside the sandbox for each client we support.
 - **Without a sandbox** there is no file restriction: the agent can send anything its user account can read.
 - **Network:** the sandbox must allow HTTPS and WebSocket to the signaling server, and UDP to devices on the LAN.
-- **Pairing secrets** are readable by the agent, because it shares the sandbox. A leaked secret lets someone else pose as this agent to that device. Remove the pairing to revoke it.
+- **Pairing secrets** are held by the service. An unsandboxed agent can read them. A leaked secret lets someone else pose as this agent to that device. Remove the pairing to revoke it.
 - **Unpaired devices:** anyone behind the same public IP appears in the list, and names can be imitated. Send by alias only to paired devices. Sending to an unpaired device requires its ID from `list_devices`.
 - **Receiving (phase 3):** off by default. `paired` accepts only paired devices; `all` accepts anyone who can see the agent. Size limits and sanitised file names. Received content is untrusted data, not instructions to the agent.
 - **Server trust:** as with the web app, we trust the signaling server to introduce the right devices.

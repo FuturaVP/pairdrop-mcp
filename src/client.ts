@@ -108,14 +108,25 @@ export class PairDropClient extends EventEmitter {
 
     const ws = new WebSocket(url, { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0" } });
     this.ws = ws;
-    ws.on("message", (data) => this.onServerMessage(JSON.parse(data.toString())));
+    // The server pings every second. Silence means the link died, e.g. after a network change.
+    const watchdog = setTimeout(() => ws.terminate(), 30_000).unref();
+    ws.on("message", (data) => {
+      watchdog.refresh();
+      this.onServerMessage(JSON.parse(data.toString()));
+    });
+    ws.on("close", () => clearTimeout(watchdog));
     ws.on("error", (error) => console.error("pairdrop-mcp: signaling error:", error.message));
     ws.on("close", () => this.onClose(ws));
 
     const named = this.nextServerMessage(["display-name"]);
     named.catch(() => {});
-    await once(ws, "open", { signal: AbortSignal.timeout(10_000) });
-    await named;
+    try {
+      await once(ws, "open", { signal: AbortSignal.timeout(10_000) });
+      await named;
+    } catch (error) {
+      ws.terminate();
+      throw error;
+    }
     this.send({ type: "join-ip-room" });
     this.send({ type: "room-secrets", roomSecrets: this.store.all().map((d) => d.secret) });
     this.retryMs = 1000;
