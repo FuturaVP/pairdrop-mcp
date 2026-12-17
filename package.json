@@ -1,6 +1,25 @@
 {
   "name": "pairdrop-mcp",
   "version": "0.1.0",
+  "description": "An MCP server that makes an AI agent a PairDrop device: send and receive files and text with no browser.",
+  "license": "MIT",
+  "author": "pakamijo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pakamijo/pairdrop-mcp.git"
+  },
+  "homepage": "https://github.com/pakamijo/pairdrop-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/pakamijo/pairdrop-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "pairdrop",
+    "webrtc",
+    "file-transfer",
+    "ai-agents"
+  ],
   "private": true,
   "type": "module",
   "bin": {

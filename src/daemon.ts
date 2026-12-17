@@ -9,6 +9,7 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { PairDropClient } from "./client.js";
 import { loadConfig } from "./config.js";
@@ -108,7 +109,14 @@ async function upload(request: http.IncomingMessage, name: string) {
   const id = randomUUID();
   const file = path.join(spoolDir, id);
   try {
-    await pipeline(request, fs.createWriteStream(file, { flags: "wx", mode: 0o600 }));
+    let received = 0;
+    const limit = new Transform({
+      transform(chunk, _encoding, done) {
+        received += chunk.length;
+        done(received > config.maxUploadBytes ? new Error("File is too large to send") : null, chunk);
+      },
+    });
+    await pipeline(request, limit, fs.createWriteStream(file, { flags: "wx", mode: 0o600 }));
     const size = fs.statSync(file).size;
     if (!size) throw new Error("Cannot send an empty file");
     spooled.set(id, { path: file, name: path.basename(name), size, mime: mimeOf(name) });

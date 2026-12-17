@@ -9,6 +9,10 @@ export interface Config {
   receive: ReceiveMode;
   downloadDir: string;
   maxReceiveBytes: number;
+  /** Received files are refused once the download folder would exceed this. */
+  maxFolderBytes: number;
+  /** Largest file the service accepts from a client for sending. */
+  maxUploadBytes: number;
   configDir: string;
   /** Where the background service listens. */
   socket: string;
@@ -23,6 +27,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const maxMb = Number(env.PAIRDROP_MAX_RECEIVE_MB ?? 500);
   if (!(maxMb > 0)) throw new Error("PAIRDROP_MAX_RECEIVE_MB must be a positive number");
+  const maxFolderMb = Number(env.PAIRDROP_MAX_FOLDER_MB ?? 5000);
+  if (!(maxFolderMb > 0)) throw new Error("PAIRDROP_MAX_FOLDER_MB must be a positive number");
+  const maxUploadMb = Number(env.PAIRDROP_MAX_SEND_MB ?? 4096);
+  if (!(maxUploadMb > 0)) throw new Error("PAIRDROP_MAX_SEND_MB must be a positive number");
   const configDir = env.PAIRDROP_CONFIG_DIR ?? path.join(os.homedir(), ".config", "pairdrop-mcp");
   const url = env.PAIRDROP_URL ?? "https://pairdrop.net";
   return {
@@ -31,6 +39,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     receive,
     downloadDir: path.resolve(env.PAIRDROP_DOWNLOAD_DIR ?? path.join(os.homedir(), "pairdrop-downloads")),
     maxReceiveBytes: maxMb * 1024 * 1024,
+    maxFolderBytes: maxFolderMb * 1024 * 1024,
+    maxUploadBytes: maxUploadMb * 1024 * 1024,
     configDir,
     socket: env.PAIRDROP_SOCKET ?? path.join(configDir, "daemon.sock"),
     waitMs: 180_000,

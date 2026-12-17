@@ -13,9 +13,21 @@ export function safeName(name: string): string {
   return clean || "file";
 }
 
+/** Largest text message accepted, in bytes. */
+const MAX_TEXT_BYTES = 1024 * 1024;
+
+/** Total size of the regular files directly in a folder. */
+function folderBytes(dir: string): number {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, e) => (e.isFile() ? sum + fs.statSync(path.join(dir, e.name)).size : sum), 0);
+  } catch {
+    return 0;
+  }
+}
+
 /** Creates a new file, never overwriting and never following an existing link. */
 function createUnique(dir: string, name: string): { fd: number; file: string } {
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const { name: stem, ext } = path.parse(name);
   for (let i = 0; ; i++) {
     const file = path.join(dir, i ? `${stem} (${i})${ext}` : name);
@@ -68,7 +80,9 @@ export class Receiver {
     else if (message.type === "header") this.onHeader(message);
     else if (message.type === "partition") this.peer.sendJSON({ type: "partition-received", offset: message.offset });
     else if (message.type === "text" && this.allowed()) {
-      const text = Buffer.from(String(message.text), "base64").toString("utf8");
+      const raw = String(message.text);
+      if (raw.length > Math.ceil((MAX_TEXT_BYTES * 4) / 3) + 4) throw new Error("Text message is too large");
+      const text = Buffer.from(raw, "base64").toString("utf8");
       this.deliver({ type: "text", ...this.sender(), text });
       this.peer.sendJSON({ type: "message-transfer-complete" });
     }
@@ -82,7 +96,8 @@ export class Receiver {
       !this.queue.length &&
       files.length > 0 &&
       files.every((f) => Number.isSafeInteger(f?.size) && f.size >= 0) &&
-      total <= this.config.maxReceiveBytes;
+      total <= this.config.maxReceiveBytes &&
+      folderBytes(this.config.downloadDir) + total <= this.config.maxFolderBytes;
     if (accepted) {
       this.queue = files.map((f) => ({ name: String(f.name), size: f.size }));
       this.total = total;
