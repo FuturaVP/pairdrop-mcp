@@ -31,7 +31,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!(maxFolderMb > 0)) throw new Error("PAIRDROP_MAX_FOLDER_MB must be a positive number");
   const maxUploadMb = Number(env.PAIRDROP_MAX_SEND_MB ?? 4096);
   if (!(maxUploadMb > 0)) throw new Error("PAIRDROP_MAX_SEND_MB must be a positive number");
-  const configDir = env.PAIRDROP_CONFIG_DIR ?? path.join(os.homedir(), ".config", "pairdrop-mcp");
+  const windows = process.platform === "win32";
+  const configDir =
+    env.PAIRDROP_CONFIG_DIR ??
+    (windows
+      ? path.join(env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "pairdrop-mcp")
+      : path.join(os.homedir(), ".config", "pairdrop-mcp"));
+  // Node cannot listen on a socket file on Windows: use a per-user named pipe instead.
+  const defaultSocket = windows
+    ? `\\\\.\\pipe\\pairdrop-mcp-${os.userInfo().username.replace(/[^\w.-]/g, "_")}`
+    : path.join(configDir, "daemon.sock");
   const url = env.PAIRDROP_URL ?? "https://pairdrop.net";
   return {
     url: url.endsWith("/") ? url : url + "/",
@@ -42,7 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxFolderBytes: maxFolderMb * 1024 * 1024,
     maxUploadBytes: maxUploadMb * 1024 * 1024,
     configDir,
-    socket: env.PAIRDROP_SOCKET ?? path.join(configDir, "daemon.sock"),
+    socket: env.PAIRDROP_SOCKET ?? defaultSocket,
     waitMs: 180_000,
   };
 }

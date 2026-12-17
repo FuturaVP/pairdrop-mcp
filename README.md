@@ -30,7 +30,7 @@ Getting a file from an agent to your phone usually means driving the PairDrop we
 - **Waits for the device:** a transfer queues until your device opens PairDrop, then waits for you to accept.
 - **Works with unmodified `pairdrop.net`** or your own self-hosted instance.
 - **Peer-to-peer:** the signaling server only introduces devices, and file data goes over a WebRTC data channel.
-- **One shared device:** a background service holds a single PairDrop identity, and every agent session talks to it over a private Unix socket.
+- **One shared device:** a background service holds a single PairDrop identity, and every agent session talks to it over a private local socket (a named pipe on Windows).
 
 ## How it works
 
@@ -44,7 +44,7 @@ Each agent session runs a thin MCP server. It forwards calls over an owner-only 
 
 ## Quick start
 
-Requires Node 20 or newer and, for the background service, Linux with systemd.
+Requires Node 20 or newer. The background service runs under systemd on Linux or as a scheduled task on Windows.
 
 ```sh
 git clone https://github.com/pakamijo/pairdrop-mcp && cd pairdrop-mcp
@@ -52,6 +52,15 @@ npm install
 npm run build
 ./install-service.sh   # installs and starts a systemd user service
 claude mcp add --scope user pairdrop -- node "$PWD/dist/index.js"
+```
+
+On Windows (PowerShell):
+
+```powershell
+git clone https://github.com/pakamijo/pairdrop-mcp; cd pairdrop-mcp
+npm install; npm run build
+powershell -ExecutionPolicy Bypass -File .\install-service.ps1   # scheduled task, starts at logon
+claude mcp add --scope user pairdrop -- node "$PWD\dist\index.js"
 ```
 
 For other agents, register `node /path/to/dist/index.js` as a stdio MCP server.
@@ -73,7 +82,7 @@ Then ask your agent to send you something, open PairDrop on your device within 3
 
 ## Configuration
 
-Put settings in `~/.config/pairdrop-mcp/env`, one `NAME=value` per line, then run `systemctl --user restart pairdrop-mcp`. Logs: `journalctl --user -u pairdrop-mcp`.
+Put settings in `~/.config/pairdrop-mcp/env`, one `NAME=value` per line, then run `systemctl --user restart pairdrop-mcp`. Logs: `journalctl --user -u pairdrop-mcp`. On Windows the file is `%APPDATA%\pairdrop-mcp\env`; re-run `install-service.ps1` to restart the service.
 
 | Variable | Default | Purpose |
 |---|---|---|

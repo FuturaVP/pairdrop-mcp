@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { once } from "node:events";
 import crypto from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -39,15 +40,21 @@ test("two MCP servers exchange files and text", { skip: !url }, async (t) => {
   // One background service per simulated machine.
   const service = async (name, receive) => {
     const env = {
+      ...process.env,
       PAIRDROP_URL: url,
       PAIRDROP_NAME: name,
       PAIRDROP_RECEIVE: receive,
       PAIRDROP_CONFIG_DIR: path.join(dir, name),
+      PAIRDROP_SOCKET: process.platform === "win32" ? `\\\\.\\pipe\\pdmcp-${path.basename(dir)}-${name}` : path.join(dir, name, "daemon.sock"),
       PAIRDROP_DOWNLOAD_DIR: path.join(dir, name, "in"),
     };
     daemons.push(spawn(process.execPath, [path.resolve("dist/daemon.js")], { env, stdio: "inherit" }));
-    const socket = path.join(dir, name, "daemon.sock");
-    for (let i = 0; !fs.existsSync(socket); i++) {
+    const listening = () =>
+      new Promise((resolve) => {
+        const probe = net.connect(env.PAIRDROP_SOCKET, () => resolve(Boolean(probe.end())));
+        probe.on("error", () => resolve(false));
+      });
+    for (let i = 0; !(await listening()); i++) {
       assert.ok(i < 100, "service did not start");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
